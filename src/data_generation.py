@@ -1,17 +1,9 @@
-"""Synthetic dataset generation for retail credit PD model validation.
+"""Synthetic and monitoring sample generation utilities.
 
-Data dictionary (short):
-- age_years: Borrower age in years.
-- annual_income: Annual gross income in local currency.
-- loan_amount: Approved loan principal.
-- loan_tenure_months: Loan term in months.
-- credit_utilization: Revolving utilization ratio in [0, 1].
-- debt_to_income: Debt-to-income ratio in [0, 1].
-- delinquencies_12m: Number of delinquency events in last 12 months.
-- years_at_employer: Borrower tenure with current employer.
-- num_open_trades: Number of currently open credit trades.
-- recent_inquiries_6m: Credit bureau inquiries in the last 6 months.
-- default_flag: Binary target, where 1 indicates default in performance window.
+This module now has two roles:
+1. Preserve the original synthetic generator for backward compatibility.
+2. Provide monitoring-focused sample creation derived from the real processed
+   UCI development dataset (preferred for model risk monitoring exercises).
 """
 
 from __future__ import annotations
@@ -22,9 +14,31 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+from data_ingestion import DEFAULT_PROCESSED_OUTPUT_PATH, ingest_uci_default_credit_data
 
 DEFAULT_OUTPUT_DIR = Path("data/processed")
+DEFAULT_MONITORING_BASE_DATA_PATH = DEFAULT_PROCESSED_OUTPUT_PATH
 DatasetKind = Literal["development", "validation", "monitoring"]
+MonitoringScenario = Literal["mild_drift", "recession_like", "leverage_shock"]
+
+PAY_STATUS_CANDIDATES = [["pay_0", "x6"], ["pay_2", "x7"], ["pay_3", "x8"], ["pay_4", "x9"], ["pay_5", "x10"], ["pay_6", "x11"]]
+BILL_AMOUNT_CANDIDATES = [
+    ["bill_amt1", "x12"],
+    ["bill_amt2", "x13"],
+    ["bill_amt3", "x14"],
+    ["bill_amt4", "x15"],
+    ["bill_amt5", "x16"],
+    ["bill_amt6", "x17"],
+]
+PAYMENT_AMOUNT_CANDIDATES = [
+    ["pay_amt1", "x18"],
+    ["pay_amt2", "x19"],
+    ["pay_amt3", "x20"],
+    ["pay_amt4", "x21"],
+    ["pay_amt5", "x22"],
+    ["pay_amt6", "x23"],
+]
+LIMIT_BAL_CANDIDATES = ["limit_bal", "x1"]
 
 
 @dataclass(frozen=True)
@@ -54,7 +68,7 @@ def _build_feature_frame(
     rng: np.random.Generator,
     monitoring_shift: bool,
 ) -> pd.DataFrame:
-    """Generate a feature table with simple but plausible credit drivers."""
+    """Generate a legacy synthetic feature table."""
 
     age_years = rng.integers(21, 70, size=n_samples)
     annual_income = rng.normal(56_000, 19_000, size=n_samples).clip(18_000, 180_000)
@@ -99,7 +113,7 @@ def _calculate_default_probability(
     base_default_rate: float,
     monitoring_shift: bool,
 ) -> np.ndarray:
-    """Calculate calibrated default probability from feature inputs."""
+    """Calculate calibrated default probability for legacy synthetic samples."""
 
     loan_to_income = features["loan_amount"] / features["annual_income"]
 
@@ -131,7 +145,10 @@ def generate_synthetic_credit_data(
     config: DataGenerationConfig | None = None,
     dataset_kind: DatasetKind = "development",
 ) -> pd.DataFrame:
-    """Generate one synthetic retail credit dataset with 10 borrower features."""
+    """Generate one legacy synthetic retail credit dataset.
+
+    This function is preserved for backward compatibility and project demos.
+    """
 
     cfg = config or DataGenerationConfig()
     if cfg.n_samples <= 0:
@@ -165,13 +182,218 @@ def _save_dataset(data: pd.DataFrame, output_dir: str | Path, filename: str) -> 
     return output_path
 
 
+def load_real_development_dataset(
+    processed_data_path: str | Path = DEFAULT_MONITORING_BASE_DATA_PATH,
+) -> pd.DataFrame:
+    """Load real processed development data used as monitoring baseline."""
+
+    dataset_path = Path(processed_data_path)
+    if dataset_path.exists():
+        print(f"[data_generation] Loading real baseline dataset from: {dataset_path}")
+        data = pd.read_csv(dataset_path)
+    else:
+        print(
+            "[data_generation] Real baseline dataset not found. "
+            "Running ingestion to prepare the processed dataset..."
+        )
+        data = ingest_uci_default_credit_data(processed_output_path=dataset_path)
+
+    if "default_flag" not in data.columns:
+        raise ValueError("Real baseline dataset must include 'default_flag'.")
+    return data
+
+
+def _sample_base_population(
+    base_data: pd.DataFrame,
+    n_samples: int | None,
+    rng: np.random.Generator,
+) -> pd.DataFrame:
+    """Sample a baseline population from real development data."""
+
+    if base_data.empty:
+        raise ValueError("Base dataset is empty.")
+
+    sample_size = n_samples if n_samples is not None else len(base_data)
+    if sample_size <= 0:
+        raise ValueError("n_samples must be positive.")
+
+    replace = sample_size > len(base_data)
+    random_seed = int(rng.integers(0, 1_000_000_000))
+    return base_data.sample(n=sample_size, replace=replace, random_state=random_seed).reset_index(drop=True)
+
+
+def _scale_columns(
+    data: pd.DataFrame,
+    columns: list[str],
+    multiplier: float,
+    lower_bound: float = 0.0,
+) -> None:
+    """Scale selected numeric columns in place."""
+
+    for column in columns:
+        if column in data.columns:
+            data[column] = (pd.to_numeric(data[column], errors="coerce") * multiplier).clip(lower=lower_bound)
+
+
+def _resolve_columns(data: pd.DataFrame, candidate_groups: list[list[str]] | list[str]) -> list[str]:
+    """Resolve available columns from candidate names."""
+
+    if candidate_groups and isinstance(candidate_groups[0], str):
+        return [column for column in candidate_groups if column in data.columns]  # type: ignore[arg-type]
+
+    resolved: list[str] = []
+    for group in candidate_groups:  # type: ignore[assignment]
+        selected = next((name for name in group if name in data.columns), None)
+        if selected is not None:
+            resolved.append(selected)
+    return resolved
+
+
+def _apply_pay_status_shift(
+    data: pd.DataFrame,
+    columns: list[str],
+    rng: np.random.Generator,
+    probability: float,
+    shift: int = 1,
+) -> None:
+    """Increase delinquency status codes for a fraction of accounts."""
+
+    for column in columns:
+        if column in data.columns:
+            base_values = pd.to_numeric(data[column], errors="coerce").fillna(0).astype(int)
+            shift_flags = rng.binomial(1, probability, size=len(data))
+            data[column] = (base_values + shift * shift_flags).clip(lower=-2, upper=9).astype(int)
+
+
+def _apply_default_uplift(
+    data: pd.DataFrame,
+    rng: np.random.Generator,
+    uplift_probability: float,
+) -> None:
+    """Increase default frequency by flipping a portion of non-default rows."""
+
+    if "default_flag" not in data.columns:
+        return
+
+    target = pd.to_numeric(data["default_flag"], errors="coerce").fillna(0).astype(int).to_numpy(copy=True)
+    non_default_mask = target == 0
+    non_default_count = int(non_default_mask.sum())
+    if non_default_count == 0:
+        data["default_flag"] = target
+        return
+
+    flip_flags = rng.binomial(1, uplift_probability, size=non_default_count).astype(bool)
+    target[non_default_mask] = np.where(flip_flags, 1, 0)
+    data["default_flag"] = target.astype(int)
+
+
+def _apply_monitoring_shocks(
+    data: pd.DataFrame,
+    rng: np.random.Generator,
+    scenario: MonitoringScenario,
+) -> pd.DataFrame:
+    """Apply transparent scenario shocks for monitoring sample creation."""
+
+    shocked = data.copy()
+    bill_columns = _resolve_columns(shocked, BILL_AMOUNT_CANDIDATES)
+    payment_columns = _resolve_columns(shocked, PAYMENT_AMOUNT_CANDIDATES)
+    pay_status_columns = _resolve_columns(shocked, PAY_STATUS_CANDIDATES)
+    limit_bal_columns = _resolve_columns(shocked, LIMIT_BAL_CANDIDATES)
+
+    if scenario == "mild_drift":
+        _scale_columns(shocked, bill_columns, multiplier=1.05)
+        _scale_columns(shocked, payment_columns, multiplier=0.95)
+        _scale_columns(shocked, limit_bal_columns, multiplier=0.97, lower_bound=1_000.0)
+        _apply_pay_status_shift(shocked, columns=pay_status_columns, rng=rng, probability=0.10, shift=1)
+        _apply_default_uplift(shocked, rng=rng, uplift_probability=0.01)
+        return shocked
+
+    if scenario == "recession_like":
+        _scale_columns(shocked, bill_columns, multiplier=1.20)
+        _scale_columns(shocked, payment_columns, multiplier=0.75)
+        _scale_columns(shocked, limit_bal_columns, multiplier=0.90, lower_bound=1_000.0)
+        _apply_pay_status_shift(shocked, columns=pay_status_columns, rng=rng, probability=0.30, shift=1)
+        _apply_default_uplift(shocked, rng=rng, uplift_probability=0.06)
+        return shocked
+
+    if scenario == "leverage_shock":
+        _scale_columns(shocked, bill_columns, multiplier=1.35)
+        _scale_columns(shocked, payment_columns, multiplier=0.70)
+        _scale_columns(shocked, limit_bal_columns, multiplier=0.95, lower_bound=1_000.0)
+        _apply_pay_status_shift(shocked, columns=pay_status_columns, rng=rng, probability=0.20, shift=1)
+        _apply_default_uplift(shocked, rng=rng, uplift_probability=0.04)
+        return shocked
+
+    raise ValueError(f"Unsupported monitoring scenario: {scenario}")
+
+
+def create_mild_drift_sample(
+    base_data: pd.DataFrame,
+    n_samples: int | None = 2_000,
+    random_state: int = 42,
+) -> pd.DataFrame:
+    """Create a monitoring sample with mild portfolio drift."""
+
+    rng = np.random.default_rng(random_state)
+    sampled = _sample_base_population(base_data, n_samples=n_samples, rng=rng)
+    return _apply_monitoring_shocks(sampled, rng=rng, scenario="mild_drift")
+
+
+def create_recession_like_sample(
+    base_data: pd.DataFrame,
+    n_samples: int | None = 2_000,
+    random_state: int = 43,
+) -> pd.DataFrame:
+    """Create a recession-like monitoring sample with broader credit stress."""
+
+    rng = np.random.default_rng(random_state)
+    sampled = _sample_base_population(base_data, n_samples=n_samples, rng=rng)
+    return _apply_monitoring_shocks(sampled, rng=rng, scenario="recession_like")
+
+
+def create_leverage_shock_sample(
+    base_data: pd.DataFrame,
+    n_samples: int | None = 2_000,
+    random_state: int = 44,
+) -> pd.DataFrame:
+    """Create a leverage shock monitoring sample with higher balance pressure."""
+
+    rng = np.random.default_rng(random_state)
+    sampled = _sample_base_population(base_data, n_samples=n_samples, rng=rng)
+    return _apply_monitoring_shocks(sampled, rng=rng, scenario="leverage_shock")
+
+
+def create_monitoring_samples_from_real_dataset(
+    processed_data_path: str | Path = DEFAULT_MONITORING_BASE_DATA_PATH,
+    output_dir: str | Path = DEFAULT_OUTPUT_DIR,
+    n_samples: int = 2_000,
+    random_state: int = 42,
+) -> dict[str, pd.DataFrame]:
+    """Create and save standard monitoring scenario samples from real data."""
+
+    base_data = load_real_development_dataset(processed_data_path=processed_data_path)
+    mild_drift = create_mild_drift_sample(base_data, n_samples=n_samples, random_state=random_state)
+    recession_like = create_recession_like_sample(base_data, n_samples=n_samples, random_state=random_state + 1)
+    leverage_shock = create_leverage_shock_sample(base_data, n_samples=n_samples, random_state=random_state + 2)
+
+    _save_dataset(mild_drift, output_dir, "monitoring_mild_drift.csv")
+    _save_dataset(recession_like, output_dir, "monitoring_recession_like.csv")
+    _save_dataset(leverage_shock, output_dir, "monitoring_leverage_shock.csv")
+
+    return {
+        "mild_drift": mild_drift,
+        "recession_like": recession_like,
+        "leverage_shock": leverage_shock,
+    }
+
+
 def create_development_dataset(
     n_samples: int = 6_000,
     random_state: int = 42,
     base_default_rate: float = 0.08,
     output_dir: str | Path = DEFAULT_OUTPUT_DIR,
 ) -> pd.DataFrame:
-    """Create and save the development sample."""
+    """Create and save a legacy synthetic development sample."""
 
     data = generate_synthetic_credit_data(
         DataGenerationConfig(
@@ -191,7 +413,7 @@ def create_validation_dataset(
     base_default_rate: float = 0.08,
     output_dir: str | Path = DEFAULT_OUTPUT_DIR,
 ) -> pd.DataFrame:
-    """Create and save the validation sample."""
+    """Create and save a legacy synthetic validation sample."""
 
     data = generate_synthetic_credit_data(
         DataGenerationConfig(
@@ -210,19 +432,37 @@ def create_monitoring_dataset(
     random_state: int = 44,
     base_default_rate: float = 0.08,
     output_dir: str | Path = DEFAULT_OUTPUT_DIR,
+    processed_data_path: str | Path = DEFAULT_MONITORING_BASE_DATA_PATH,
+    fallback_to_synthetic: bool = True,
 ) -> pd.DataFrame:
-    """Create and save the monitoring sample with mild distribution drift."""
+    """Create and save a default monitoring sample.
 
-    data = generate_synthetic_credit_data(
-        DataGenerationConfig(
-            n_samples=n_samples,
-            random_state=random_state,
-            base_default_rate=base_default_rate,
-        ),
-        dataset_kind="monitoring",
-    )
-    _save_dataset(data, output_dir, "monitoring_dataset.csv")
-    return data
+    The preferred path is a mild drift sample derived from real processed data.
+    For backward compatibility, synthetic fallback remains available.
+    """
+
+    try:
+        base_data = load_real_development_dataset(processed_data_path=processed_data_path)
+        data = create_mild_drift_sample(base_data, n_samples=n_samples, random_state=random_state)
+        _save_dataset(data, output_dir, "monitoring_dataset.csv")
+        return data
+    except Exception as exc:
+        if not fallback_to_synthetic:
+            raise
+        print(
+            "[data_generation] Could not build real-data monitoring sample. "
+            f"Falling back to synthetic monitoring sample. Reason: {exc}"
+        )
+        data = generate_synthetic_credit_data(
+            DataGenerationConfig(
+                n_samples=n_samples,
+                random_state=random_state,
+                base_default_rate=base_default_rate,
+            ),
+            dataset_kind="monitoring",
+        )
+        _save_dataset(data, output_dir, "monitoring_dataset.csv")
+        return data
 
 
 def create_all_datasets(
@@ -232,8 +472,15 @@ def create_all_datasets(
     validation_rows: int = 2_000,
     monitoring_rows: int = 2_000,
     base_default_rate: float = 0.08,
+    monitoring_source: Literal["real", "synthetic"] = "real",
+    processed_data_path: str | Path = DEFAULT_MONITORING_BASE_DATA_PATH,
 ) -> dict[str, pd.DataFrame]:
-    """Create and save development, validation, and monitoring datasets."""
+    """Create and save development, validation, and monitoring datasets.
+
+    Development/validation remain synthetic for compatibility.
+    Monitoring can be sourced from real-data drift samples (preferred) or
+    synthetic fallback.
+    """
 
     development = create_development_dataset(
         n_samples=development_rows,
@@ -247,12 +494,28 @@ def create_all_datasets(
         base_default_rate=base_default_rate,
         output_dir=output_dir,
     )
-    monitoring = create_monitoring_dataset(
-        n_samples=monitoring_rows,
-        random_state=random_state + 2,
-        base_default_rate=base_default_rate,
-        output_dir=output_dir,
-    )
+    if monitoring_source == "real":
+        monitoring = create_monitoring_dataset(
+            n_samples=monitoring_rows,
+            random_state=random_state + 2,
+            base_default_rate=base_default_rate,
+            output_dir=output_dir,
+            processed_data_path=processed_data_path,
+            fallback_to_synthetic=True,
+        )
+    elif monitoring_source == "synthetic":
+        monitoring = generate_synthetic_credit_data(
+            DataGenerationConfig(
+                n_samples=monitoring_rows,
+                random_state=random_state + 2,
+                base_default_rate=base_default_rate,
+            ),
+            dataset_kind="monitoring",
+        )
+        _save_dataset(monitoring, output_dir, "monitoring_dataset.csv")
+    else:
+        raise ValueError("monitoring_source must be 'real' or 'synthetic'.")
+
     return {
         "development": development,
         "validation": validation,
@@ -264,7 +527,12 @@ __all__ = [
     "DataGenerationConfig",
     "create_all_datasets",
     "create_development_dataset",
+    "create_leverage_shock_sample",
+    "create_mild_drift_sample",
     "create_monitoring_dataset",
+    "create_monitoring_samples_from_real_dataset",
+    "create_recession_like_sample",
     "create_validation_dataset",
     "generate_synthetic_credit_data",
+    "load_real_development_dataset",
 ]
