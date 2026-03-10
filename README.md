@@ -1,8 +1,10 @@
-# Model Risk Validation Lab for Retail Credit PD Models
+# Retail Credit PD Model Risk Validation Lab
+
+Portfolio project focused on junior model risk analyst responsibilities in banking: model comparison, independent-style validation, drift monitoring, and stress testing.
 
 ## Project Objective
 
-Build a practical, risk validation workflow for a retail credit Probability of Default (PD) model, using a clear end-to-end process:
+Build a practical model risk validation workflow for a retail credit Probability of Default (PD) model, using a clear end-to-end process:
 - ingest data
 - train champion and challenger models
 - perform independent-style validation
@@ -19,6 +21,13 @@ Model Risk Management (MRM) in banking is not only about predictive accuracy. It
 - stress testing to understand behavior under adverse conditions
 
 This repository is structured around that lifecycle rather than only model development.
+
+## Results Snapshot
+
+| Validation (Champion vs Challenger) | Monitoring (Drift Review) | Stress Testing (Scenario Impact) |
+| --- | --- | --- |
+| ![Validation ROC curve](reports/figures/validation_roc_curve.png) | ![Monitoring PSI chart](reports/figures/monitoring_psi.png) | ![Stress predicted default rates](reports/figures/stress_predicted_default_rates.png) |
+| *Challenger Random Forest shows stronger discrimination than the champion Logistic Regression on holdout ROC.* | *Recession-like monitoring sample shows AMBER drift, with PSI increases in both features and model scores.* | *Predicted default rates increase in all scenarios, with the largest uplift under the severe recession case.* |
 
 ## Dataset
 
