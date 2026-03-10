@@ -1,0 +1,42 @@
+scenarios:
+  - name: mild_recession
+    label: "Mild Recession"
+    description: "Moderate stress in repayment capacity and delinquency status."
+    bill_amount_multiplier: 1.08
+    payment_amount_multiplier: 0.90
+    limit_balance_multiplier: 0.96
+    pay_status_shift_probability: 0.12
+    pay_status_shift_size: 1
+    default_uplift_probability: 0.02
+    variable_shifts:
+      - "Monthly billed balances increase modestly (+8%)."
+      - "Repayment amounts reduce modestly (-10%)."
+      - "A minority of accounts migrate one delinquency bucket worse."
+
+  - name: severe_recession
+    label: "Severe Recession"
+    description: "Broader stress with larger payment deterioration and delinquency migration."
+    bill_amount_multiplier: 1.22
+    payment_amount_multiplier: 0.72
+    limit_balance_multiplier: 0.89
+    pay_status_shift_probability: 0.30
+    pay_status_shift_size: 1
+    default_uplift_probability: 0.07
+    variable_shifts:
+      - "Billed balances increase strongly (+22%)."
+      - "Repayment amounts decline materially (-28%)."
+      - "A larger share of accounts migrates to worse delinquency status."
+
+  - name: consumer_leverage_shock
+    label: "Consumer Leverage Shock"
+    description: "Household leverage pressure with higher balances and weaker repayments."
+    bill_amount_multiplier: 1.30
+    payment_amount_multiplier: 0.80
+    limit_balance_multiplier: 0.93
+    pay_status_shift_probability: 0.18
+    pay_status_shift_size: 1
+    default_uplift_probability: 0.04
+    variable_shifts:
+      - "Outstanding balances rise materially (+30%)."
+      - "Repayments weaken (-20%)."
+      - "Delinquency pressure increases for a subset of borrowers."
