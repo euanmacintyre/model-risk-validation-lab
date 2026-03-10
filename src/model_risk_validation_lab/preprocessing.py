@@ -66,7 +66,7 @@ def get_numeric_and_categorical_columns(
         for column in feature_columns
         if (
             pd.api.types.is_object_dtype(data[column])
-            or pd.api.types.is_categorical_dtype(data[column])
+            or isinstance(data[column].dtype, pd.CategoricalDtype)
             or pd.api.types.is_bool_dtype(data[column])
         )
     ]

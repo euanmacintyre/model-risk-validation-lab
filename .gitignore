@@ -6,15 +6,27 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Virtual environments
 .venv/
 venv/
+.env
+.env.*
 
-# Local outputs
+# Local outputs and generated figures
 outputs/
-reports/*.md
+reports/figures/
+reports/validation_summary.md
+
+# Generated monitoring samples
+data/monitoring/*.csv
 
 # Jupyter and editor noise
 .ipynb_checkpoints/
 .DS_Store
+.vscode/
+.idea/

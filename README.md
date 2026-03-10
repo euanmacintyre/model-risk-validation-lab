@@ -1,68 +1,160 @@
 # Model Risk Validation Lab for Retail Credit PD Models
 
-This project is a clean, conservative Python lab for demonstrating model risk validation practices on retail credit Probability of Default (PD) models.
+## Project Objective
 
-It is designed as an early-career banking portfolio project:
-- clear structure
-- reproducible synthetic data
-- transparent champion vs challenger comparison
-- lightweight validation, monitoring, stress testing, and reporting
+Build a practical, risk validation workflow for a retail credit Probability of Default (PD) model, using a clear end-to-end process:
+- ingest data
+- train champion and challenger models
+- perform independent-style validation
+- monitor drift
+- run stress scenarios
+- produce governance-style outputs
 
-## Project layout
+## Why This Is Relevant to Model Risk Management
+
+Model Risk Management (MRM) in banking is not only about predictive accuracy. It also requires:
+- transparent model choices
+- independent performance and calibration review
+- ongoing monitoring for population and score drift
+- stress testing to understand behavior under adverse conditions
+
+This repository is structured around that lifecycle rather than only model development.
+
+## Dataset
+
+- Real public dataset: **UCI Default of Credit Card Clients** (dataset id `350`) via `ucimlrepo`
+- Raw copy saved to: `data/raw/uci_credit_card_default_clean_raw.csv`
+- Modelling-ready copy saved to: `data/processed/uci_credit_card_default_modelling.csv`
+- Monitoring scenario samples saved to: `data/monitoring/`
+- Target column standardized to: `default_flag`
+
+## Modelling Approach (Champion vs Challenger)
+
+- **Champion:** Logistic Regression  
+  Chosen as a conservative baseline that is easy to explain in governance settings.
+
+- **Challenger:** Random Forest  
+  Used to test whether additional non-linearity improves holdout performance, with explicit trade-off discussion around explainability.
+
+Both models are trained and evaluated on the same holdout split for fair comparison.
+
+## Validation, Monitoring, and Stress Testing
+
+- **Validation**
+  - ROC AUC, KS, Brier score, confusion matrix
+  - calibration table and score distribution review
+  - basic data integrity checks
+  - simple sensitivity analysis with traffic-light outcomes
+
+- **Monitoring**
+  - PSI on selected input variables and model scores
+  - drift flags (`GREEN / AMBER / RED`)
+  - monitoring summary table and diagnostic charts
+
+- **Stress Testing**
+  - three scenarios: mild recession, severe recession, consumer leverage shock
+  - transparent variable shifts (balances, payments, delinquency migration)
+  - impact on predicted default rates, score distributions, and key metrics
+
+## Repository Structure
 
 ```text
 model-risk-validation-lab/
   README.md
   requirements.txt
-  .gitignore
+  configs/
+    stress_scenarios.yaml
+  data/
+    monitoring/
+    raw/
+    processed/
+  outputs/
+    metrics/
+    trained_models/
+  reports/
+    figures/
+    validation_report.md
   src/
+    data_ingestion.py
+    train_model.py
+    challenger_model.py
+    validate_model.py
+    monitoring.py
+    stress_testing.py
     model_risk_validation_lab/
-      __init__.py
-      data_generation.py
-      preprocessing.py
       champion_model.py
       challenger_model.py
+      preprocessing.py
       validation.py
       monitoring.py
       stress_testing.py
       reporting.py
   tests/
-    conftest.py
-    test_data_generation.py
-    test_models_and_validation.py
-    test_monitoring_and_stress.py
-    test_reporting.py
 ```
 
-## Quick start
+## How to Run the Project
 
-1. Create and activate a virtual environment.
-2. Install dependencies:
+From repository root:
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-3. Run tests:
+Run the full workflow in order:
 
 ```bash
-pytest
+python src/data_ingestion.py
+python src/train_model.py
+python src/challenger_model.py
+python src/validate_model.py
+python src/monitoring.py
+python src/stress_testing.py
 ```
 
-## What this lab includes
+Run tests:
 
-- `data_generation`: Synthetic retail credit dataset with plausible risk drivers.
-- `preprocessing`: Train/test split and numeric preprocessing pipeline.
-- `champion_model`: Logistic regression PD model (common baseline in banking).
-- `challenger_model`: Random forest challenger model.
-- `validation`: AUC, Gini, Brier score, and KS statistic.
-- `monitoring`: Population Stability Index (PSI) and default-rate shift checks.
-- `stress_testing`: Scenario shocks and stressed PD estimates.
-- `reporting`: Markdown report creation and file output.
+```bash
+pytest -q
+```
 
-## Assumptions
+Notes:
+- `data_ingestion.py` requires internet access to fetch UCI data.
+- Running workflows writes artefacts under `outputs/` and `reports/`.
 
-- This uses synthetic data only, not real customer data.
-- The project is intentionally simple and pedagogical, not production-grade MRM infrastructure.
-- Validation focuses on core binary classification metrics and drift checks.
-- Stress scenarios are deterministic feature shocks for transparency.
+## Artefacts Produced
+
+- Model metrics: `outputs/metrics/champion_metrics.json`
+- Champion vs challenger comparison: `outputs/metrics/champion_vs_challenger_metrics.json`
+- Independent validation outputs:
+  - `outputs/metrics/independent_validation_summary.json`
+  - `outputs/metrics/independent_calibration_table.csv`
+  - `outputs/metrics/independent_sensitivity_analysis.csv`
+  - `reports/validation_report.md`
+- Monitoring outputs:
+  - `outputs/metrics/monitoring_metrics.json`
+  - `outputs/metrics/monitoring_summary_table.csv`
+  - `reports/figures/monitoring_psi.png`
+  - `reports/figures/monitoring_score_distribution.png`
+- Stress testing outputs:
+  - `outputs/metrics/stress_testing_metrics.json`
+  - `outputs/metrics/stress_testing_summary_table.csv`
+  - `reports/figures/stress_predicted_default_rates.png`
+  - `reports/figures/stress_score_distributions.png`
+
+## Limitations
+
+- This is a portfolio project, not production model risk infrastructure.
+- Uses one public dataset; portfolio representativeness is limited.
+- No model deployment controls, approvals workflow, or scheduler orchestration.
+- No fairness, bias, or policy optimization analysis is included.
+- Sensitivity and stress design is intentionally simple for transparency.
+
+## Future Improvements
+
+- Add challenger alternatives with stronger explainability controls (for example, constrained tree models).
+- Expand sensitivity testing to feature-level monotonicity and stability checks.
+- Add temporal backtesting and out-of-time validation.
+- Add automated run scripts/Makefile for one-command execution.
+- Add a concise model documentation pack (assumptions, limitations, governance checklist).

@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import data_ingestion
-import preprocessing
+import model_risk_validation_lab.data_ingestion as data_ingestion
+import model_risk_validation_lab.preprocessing as preprocessing
 
 
 def test_combine_features_and_target_preserves_row_count_and_adds_one_target_column() -> None:
@@ -114,4 +114,3 @@ def test_build_preprocessor_from_data_returns_transformed_matrix_with_expected_r
     assert transformed.shape[0] == len(data)
     assert transformed.shape[1] > 0
     assert np.isfinite(np.asarray(transformed, dtype=float)).all()
-

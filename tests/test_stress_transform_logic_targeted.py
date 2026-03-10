@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-import stress_testing
+import model_risk_validation_lab.stress_testing_workflow as stress_testing
 
 
 def _build_baseline_sample(n_rows: int = 800, random_state: int = 92) -> pd.DataFrame:
@@ -70,4 +70,3 @@ def test_apply_stress_scenario_default_uplift_increases_default_rate() -> None:
 
     assert float(baseline["default_flag"].mean()) == 0.0
     assert float(stressed["default_flag"].mean()) > 0.20
-

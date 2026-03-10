@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import train_model
+import model_risk_validation_lab.train_model as train_model
 
 
 def _build_sample_uci_style_data(n_rows: int = 300, random_state: int = 7) -> pd.DataFrame:

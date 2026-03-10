@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-import monitoring
-import validate_model
+import model_risk_validation_lab.monitoring_workflow as monitoring
+import model_risk_validation_lab.validate_model as validate_model
 
 
 def test_metric_helpers_return_expected_values_on_simple_ranked_example() -> None:
@@ -62,4 +62,3 @@ def test_psi_increases_for_shifted_distribution_and_flag_thresholds_hold() -> No
     assert monitoring.get_psi_flag(0.10) == "GREEN"
     assert monitoring.get_psi_flag(0.25) == "AMBER"
     assert monitoring.get_psi_flag(0.251) == "RED"
-

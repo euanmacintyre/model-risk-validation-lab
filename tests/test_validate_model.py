@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import challenger_model
-import train_model
-import validate_model
+import model_risk_validation_lab.challenger_model_workflow as challenger_model
+import model_risk_validation_lab.train_model as train_model
+import model_risk_validation_lab.validate_model as validate_model
 
 
 def _build_sample_uci_style_data(n_rows: int = 300, random_state: int = 31) -> pd.DataFrame:
