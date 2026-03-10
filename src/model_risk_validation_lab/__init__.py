@@ -11,7 +11,14 @@ from .data_generation import (
     generate_synthetic_credit_data,
 )
 from .monitoring import MonitoringSummary, monitor_population
-from .preprocessing import build_numeric_preprocessor, split_features_target, split_train_test
+from .preprocessing import (
+    build_numeric_preprocessor,
+    build_preprocessor,
+    build_preprocessor_from_data,
+    get_numeric_and_categorical_columns,
+    split_features_target,
+    split_train_test,
+)
 from .reporting import create_markdown_report, save_report
 from .stress_testing import StressScenario, run_stress_test
 from .validation import ValidationMetrics, evaluate_model, select_preferred_model
@@ -22,6 +29,8 @@ __all__ = [
     "StressScenario",
     "ValidationMetrics",
     "build_numeric_preprocessor",
+    "build_preprocessor",
+    "build_preprocessor_from_data",
     "create_all_datasets",
     "create_development_dataset",
     "create_markdown_report",
@@ -32,6 +41,7 @@ __all__ = [
     "fit_champion_model",
     "generate_synthetic_credit_data",
     "monitor_population",
+    "get_numeric_and_categorical_columns",
     "predict_challenger_pd",
     "predict_champion_pd",
     "run_stress_test",
