@@ -1,0 +1,20 @@
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local outputs
+outputs/
+reports/*.md
+
+# Jupyter and editor noise
+.ipynb_checkpoints/
+.DS_Store
